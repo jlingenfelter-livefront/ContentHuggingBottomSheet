@@ -284,13 +284,13 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     var body: some View {
         NavigationStack {
             AdaptiveSheet(animation: animation) {
-                StepSlideLayout(activeIndex: currentIndex) {
+                StepSlideLayout(currentIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
                         content(navigator(for: step))
                     }
                 }
             } footer: {
-                StepSlideLayout(activeIndex: currentIndex) {
+                StepSlideLayout(currentIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
                         footer(navigator(for: step))
                     }
@@ -315,20 +315,20 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
 
 // MARK: - StepSlideLayout
 
-/// Lays out subviews side by side at full width with `activeIndex` in view, sized to
+/// Lays out subviews side by side at full width with `currentIndex` in view, sized to
 /// the active subview's height. Doesn't clip inactive subviews.
 private struct StepSlideLayout: Layout {
-    let activeIndex: Int
+    let currentIndex: Int
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.indices.contains(activeIndex) else { return .zero }
-        let size = subviews[activeIndex].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        guard subviews.indices.contains(currentIndex) else { return .zero }
+        let size = subviews[currentIndex].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
         return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (index, subview) in subviews.enumerated() {
-            let x = bounds.minX + CGFloat(index - activeIndex) * bounds.width
+            let x = bounds.minX + CGFloat(index - currentIndex) * bounds.width
             subview.place(
                 at: CGPoint(x: x, y: bounds.minY),
                 anchor: .topLeading,
