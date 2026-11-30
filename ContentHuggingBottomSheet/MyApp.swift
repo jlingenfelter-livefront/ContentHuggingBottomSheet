@@ -30,9 +30,9 @@ import SwiftUI
                     .scenePadding(.horizontal)
                 }
             )
-//            .sheet(isPresented: $isFlowPresented) {
-//                PreviewNotificationFlow()
-//            }
+            .sheet(isPresented: $isFlowPresented) {
+                PreviewNotificationFlow()
+            }
         }
     }
 }

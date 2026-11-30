@@ -104,7 +104,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     private let onFinish: () -> Void
     private let content: (Navigator) -> StepContent
     private let footer: (Navigator) -> FooterContent
-    private let toolbar: (Navigator) -> Toolbar
+    private let toolbar: ((Navigator) -> Toolbar)?
 
     /// An in-flight ``FlowNavigator/advance(after:)``. `id` tells a finishing task
     /// whether it's still pending.
@@ -115,6 +115,8 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     }
 
     @State private var pendingAdvance: PendingAdvance?
+
+    // MARK: Initializers
 
     /// - Parameters:
     ///   - steps: The steps in order. Must be non-empty and unique.
@@ -131,13 +133,34 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         @ContentBuilder footer: @escaping (Navigator) -> FooterContent,
         @ToolbarContentBuilder toolbar: @escaping (Navigator) -> Toolbar
     ) {
-        self.steps = steps
-        self._currentStep = currentStep
-        self.animation = animation
-        self.onFinish = onFinish
-        self.content = content
-        self.footer = footer
-        self.toolbar = toolbar
+        self.init(
+            steps: steps,
+            currentStep: currentStep,
+            animation: animation,
+            onFinish: onFinish,
+            content: content,
+            footer: footer,
+            optionalToolbar: toolbar
+        )
+    }
+
+    init(
+        steps: [Step],
+        currentStep: Binding<Step>,
+        animation: Animation? = .snappy,
+        onFinish: @escaping () -> Void = {},
+        @ContentBuilder content: @escaping (Navigator) -> StepContent,
+        @ContentBuilder footer: @escaping (Navigator) -> FooterContent
+    ) where Toolbar == Never {
+        self.init(
+            steps: steps,
+            currentStep: currentStep,
+            animation: animation,
+            onFinish: onFinish,
+            content: content,
+            footer: footer,
+            optionalToolbar: nil
+        )
     }
 
     init(
@@ -155,8 +178,46 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             onFinish: onFinish,
             content: content,
             footer: { _ in EmptyView() },
-            toolbar: toolbar
+            optionalToolbar: toolbar
         )
+    }
+
+    init(
+        steps: [Step],
+        currentStep: Binding<Step>,
+        animation: Animation? = .snappy,
+        onFinish: @escaping () -> Void = {},
+        @ContentBuilder content: @escaping (Navigator) -> StepContent
+    ) where FooterContent == EmptyView, Toolbar == Never {
+        self.init(
+            steps: steps,
+            currentStep: currentStep,
+            animation: animation,
+            onFinish: onFinish,
+            content: content,
+            footer: { _ in EmptyView() },
+            optionalToolbar: nil
+        )
+    }
+
+    /// The only init that assigns properties. The label keeps it from matching the public
+    /// toolbar init, which would recurse.
+    private init(
+        steps: [Step],
+        currentStep: Binding<Step>,
+        animation: Animation?,
+        onFinish: @escaping () -> Void,
+        content: @escaping (Navigator) -> StepContent,
+        footer: @escaping (Navigator) -> FooterContent,
+        optionalToolbar: ((Navigator) -> Toolbar)?
+    ) {
+        self.steps = steps
+        self._currentStep = currentStep
+        self.animation = animation
+        self.onFinish = onFinish
+        self.content = content
+        self.footer = footer
+        self.toolbar = optionalToolbar
     }
 
     /// The index of `currentStep`, or `0` if it isn't in `steps`.
@@ -237,7 +298,9 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             }
             .animation(animation, value: currentStep)
             .toolbar {
-                toolbar(navigator(for: currentStep))
+                if let toolbar {
+                    toolbar(navigator(for: currentStep))
+                }
             }
         }
         // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
