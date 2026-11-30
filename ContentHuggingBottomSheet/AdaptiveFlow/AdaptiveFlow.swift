@@ -16,84 +16,195 @@ import SwiftUI
 /// toolbar. Step content blurs between steps, while the footer updates in place.
 ///
 /// - Important: Don't set `presentationDetents(_:)` on the content.
-struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View>: View {
-    /// The step to show.
-    let step: Step
-
-    /// Animates step changes and resizing. Pass `nil` to disable.
+struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
+    let steps: [Step]
+    let currentStep: Step
     let animation: Animation?
 
-    /// The content for each step. Scrolls if it doesn't fit.
-    @ContentBuilder let content: (Step) -> StepContent
+    @ContentBuilder
+    let content: (Step) -> StepContent
 
-    /// A view pinned below the content. It persists across steps, so one button can
-    /// change its title and action.
-    @ContentBuilder let footer: (Step) -> FooterContent
+    @ContentBuilder
+    let footer: (Step) -> FooterContent
 
-    /// Creates a multistep sheet with a pinned footer.
-    ///
-    /// - Parameters:
-    ///   - step: The step to show.
-    ///   - animation: Animates step changes and resizing. Pass `nil` to disable.
-    ///   - content: The content for each step. Scrolls if it doesn't fit.
-    ///   - footer: A view pinned below the content. It persists across steps,
-    ///     so one button can change its title and action.
+    @ToolbarContentBuilder
+    let toolbar: (Step) -> Toolbar
+
+    private var currentIndex: Int {
+        steps.firstIndex(of: currentStep) ?? 0
+    }
+
     init(
-        step: Step,
+        steps: [Step],
+        currentStep: Step,
         animation: Animation? = .snappy,
         @ContentBuilder content: @escaping (Step) -> StepContent,
-        @ContentBuilder footer: @escaping (Step) -> FooterContent
+        @ContentBuilder footer: @escaping (Step) -> FooterContent,
+        @ToolbarContentBuilder toolbar: @escaping(Step) -> Toolbar
     ) {
-        self.step = step
+        self.steps = steps
+        self.currentStep = currentStep
         self.animation = animation
         self.content = content
         self.footer = footer
+        self.toolbar = toolbar
     }
 
-    /// Creates a multistep sheet without a footer.
-    ///
-    /// - Parameters:
-    ///   - step: The step to show.
-    ///   - animation: Animates step changes and resizing. Pass `nil` to disable.
-    ///   - content: The content for each step. Scrolls if it doesn't fit.
     init(
-        step: Step,
+        steps: [Step],
+        currentStep: Step,
         animation: Animation? = .snappy,
-        @ContentBuilder content: @escaping (Step) -> StepContent
+        @ContentBuilder content: @escaping (Step) -> StepContent,
+        @ToolbarContentBuilder toolbar: @escaping(Step) -> Toolbar
     ) where FooterContent == EmptyView {
-        self.step = step
+        self.steps = steps
+        self.currentStep = currentStep
         self.animation = animation
         self.content = content
         self.footer = { _ in EmptyView() }
+        self.toolbar = toolbar
     }
 
     var body: some View {
         NavigationStack {
             AdaptiveSheet(animation: animation) {
-                ZStack(alignment: .top) {
-                    content(step)
-                        // A new identity per step, so steps that use the same view
-                        // type still transition
-                        .id(step)
-                        .transition(.blurReplace)
+                StepSlideLayout(activeIndex: currentIndex) {
+                    ForEach(steps, id: \.self) { step in
+                        content(step)
+                    }
                 }
             } footer: {
-                // Keeps its identity across steps, so it updates in place
-                footer(step)
-                    .transition(.blurReplace)
+                StepSlideLayout(activeIndex: currentIndex) {
+                    ForEach(steps, id: \.self) { step in
+                        footer(step)
+                    }
+                }
             }
-            .animation(animation, value: step)
+            .animation(animation, value: currentStep)
+            .toolbar {
+                toolbar(currentStep)
+            }
+        }
+    }
+}
+
+private struct StepSlideLayout: Layout {
+    let activeIndex: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.indices.contains(activeIndex) else { return .zero }
+        let size = subviews[activeIndex].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, subview) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index - activeIndex) * bounds.width
+            subview.place(
+                at: CGPoint(x: x, y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: bounds.width, height: nil)
+            )
+        }
+    }
+}
+
+enum TestStep: String, Hashable, CaseIterable {
+    case one
+    case two
+    case three
+
+    var color: Color {
+        switch self {
+        case .one:
+                .blue
+        case .two:
+                .red
+        case .three:
+                .yellow
+        }
+    }
+
+    var textContent: String {
+        switch self {
+        case .one:
+            "The first view in the stack"
+        case .two:
+            "This is the second view in the stack. It has a red background."
+        case .three:
+            "This is the third view in the stack. It should dismiss when you press next."
+        }
+    }
+
+    var contentHeight: CGFloat {
+        switch self {
+        case .one:
+            200
+        case .two:
+            600
+        case .three:
+            300
+        }
+    }
+
+    var footerHeight: CGFloat {
+        switch self {
+        case .one:
+            75
+        case .two:
+            120
+        case .three:
+            48
         }
     }
 }
 
 #Preview {
+    @Previewable @State var currentStep = TestStep.one
     @Previewable @State var isPresentingSheet = true
+
 
     Button("Set Up Notifications") {
         isPresentingSheet = true
     }
     .sheet(isPresented: $isPresentingSheet) {
-        PreviewNotificationFlow()
+        AdaptiveFlow(
+            steps: TestStep.allCases,
+            currentStep: currentStep,
+            content: { step in
+                ZStack {
+                    Text(step.textContent)
+                        .scenePadding(.horizontal)
+                }
+                .frame(height: step.contentHeight)
+                .navigationTitle(currentStep.rawValue)
+            }, footer: { step in
+                Button("Next") {
+                    switch step {
+                    case .one:
+                        currentStep = .two
+                    case .two:
+                        currentStep = .three
+                    case .three:
+                        isPresentingSheet = false
+                        currentStep = .one
+                    }
+                }
+                .padding(.top)
+                .frame(maxWidth: .infinity)
+                .buttonStyle(.borderedProminent)
+                .scenePadding(.horizontal)
+            },
+            toolbar: { step in
+                ToolbarItem(placement: .cancellationAction) {
+                    if currentStep != .one {
+                        Button("Back", systemImage: "chevron.backward") {
+
+                        }
+                    }
+                }
+            }
+        )
+        .background(Color.yellow)
     }
 }

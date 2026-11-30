@@ -30,23 +30,23 @@ extension View {
     ///   - content: The content for each step. Scrolls if it doesn't fit.
     ///   - footer: A view pinned to the bottom of the sheet for a step. It keeps its
     ///     identity across steps, so a single button can change its title and action.
-    func adaptiveFlow<Step: Hashable>(
-        isPresented: Binding<Bool>,
-        step: Step,
-        animation: Animation? = .snappy,
-        onDismiss: (() -> Void)? = nil,
-        @ContentBuilder content: @escaping (Step) -> some View,
-        @ContentBuilder footer: @escaping (Step) -> some View
-    ) -> some View {
-        self.sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            AdaptiveFlow(
-                step: step,
-                animation: animation,
-                content: content,
-                footer: footer
-            )
-        }
-    }
+    // func adaptiveFlow<Step: Hashable>(
+//        isPresented: Binding<Bool>,
+//        step: Step,
+//        animation: Animation? = .snappy,
+//        onDismiss: (() -> Void)? = nil,
+//        @ContentBuilder content: @escaping (Step) -> some View,
+//        @ContentBuilder footer: @escaping (Step) -> some View
+//    ) -> some View {
+//        self.sheet(isPresented: isPresented, onDismiss: onDismiss) {
+//            AdaptiveFlow(
+//                step: step,
+//                animation: animation,
+//                content: content,
+//                footer: footer
+//            )
+//        }
+//    }
 
     /// Presents a sheet that steps through content, fitting its height to each step
     /// and animating between them.
@@ -68,83 +68,83 @@ extension View {
     ///   - onDismiss: The closure to execute when dismissing the sheet, such as
     ///     resetting `step` to the first step.
     ///   - content: The content for each step. Scrolls if it doesn't fit.
-    func adaptiveFlow<Step: Hashable>(
-        isPresented: Binding<Bool>,
-        step: Step,
-        animation: Animation? = .snappy,
-        onDismiss: (() -> Void)? = nil,
-        @ContentBuilder content: @escaping (Step) -> some View
-    ) -> some View {
-        self.sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            AdaptiveFlow(
-                step: step,
-                animation: animation,
-                content: content
-            )
-        }
-    }
+//    func adaptiveFlow<Step: Hashable>(
+//        isPresented: Binding<Bool>,
+//        step: Step,
+//        animation: Animation? = .snappy,
+//        onDismiss: (() -> Void)? = nil,
+//        @ContentBuilder content: @escaping (Step) -> some View
+//    ) -> some View {
+//        self.sheet(isPresented: isPresented, onDismiss: onDismiss) {
+//            AdaptiveFlow(
+//                step: step,
+//                animation: animation,
+//                content: content
+//            )
+//        }
+//    }
 }
 
-#Preview {
-    @Previewable @State var isPresented = true
-    @Previewable @State var step = PreviewStep.intro
-    @Previewable @State var selection: Set<PreviewNotification> = [.classReminders, .waitlistUpdates]
-
-    Button("Set Up Notifications") {
-        isPresented = true
-    }
-    .adaptiveFlow(
-        isPresented: $isPresented,
-        step: step,
-        onDismiss: {
-            // Start the next presentation from the first step
-            step = .intro
-        },
-        content: { current in
-            Group {
-                switch current {
-                case .intro:
-                    PreviewIntroStep()
-                        .navigationTitle("Notifications")
-                case .choose:
-                    PreviewChooseStep(selection: $selection)
-                        .navigationTitle("Choose Notifications")
-                case .done:
-                    PreviewDoneStep(selection: selection)
-                }
-            }
-            .toolbar {
-                if let previous = current.previous {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Back", systemImage: "chevron.backward") {
-                            step = previous
-                        }
-                    }
-                } else if current == .intro {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") {
-                            isPresented = false
-                        }
-                    }
-                }
-            }
-        },
-        footer: { current in
-            // One button for every step, so only its title and action change
-            Button {
-                if let next = current.next {
-                    step = next
-                } else {
-                    isPresented = false
-                }
-            } label: {
-                Text(current.footerTitle)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.backport(.glassProminent))
-            .controlSize(.large)
-            .disabled(current == .choose && selection.isEmpty)
-            .scenePadding(.horizontal)
-        }
-    )
-}
+//#Preview {
+//    @Previewable @State var isPresented = true
+//    @Previewable @State var step = PreviewStep.intro
+//    @Previewable @State var selection: Set<PreviewNotification> = [.classReminders, .waitlistUpdates]
+//
+//    Button("Set Up Notifications") {
+//        isPresented = true
+//    }
+//    .adaptiveFlow(
+//        isPresented: $isPresented,
+//        step: step,
+//        onDismiss: {
+//            // Start the next presentation from the first step
+//            step = .intro
+//        },
+//        content: { current in
+//            Group {
+//                switch current {
+//                case .intro:
+//                    PreviewIntroStep()
+//                        .navigationTitle("Notifications")
+//                case .choose:
+//                    PreviewChooseStep(selection: $selection)
+//                        .navigationTitle("Choose Notifications")
+//                case .done:
+//                    PreviewDoneStep(selection: selection)
+//                }
+//            }
+//            .toolbar {
+//                if let previous = current.previous {
+//                    ToolbarItem(placement: .cancellationAction) {
+//                        Button("Back", systemImage: "chevron.backward") {
+//                            step = previous
+//                        }
+//                    }
+//                } else if current == .intro {
+//                    ToolbarItem(placement: .cancellationAction) {
+//                        Button("Close", systemImage: "xmark") {
+//                            isPresented = false
+//                        }
+//                    }
+//                }
+//            }
+//        },
+//        footer: { current in
+//            // One button for every step, so only its title and action change
+//            Button {
+//                if let next = current.next {
+//                    step = next
+//                } else {
+//                    isPresented = false
+//                }
+//            } label: {
+//                Text(current.footerTitle)
+//                    .frame(maxWidth: .infinity)
+//            }
+//            .buttonStyle(.backport(.glassProminent))
+//            .controlSize(.large)
+//            .disabled(current == .choose && selection.isEmpty)
+//            .scenePadding(.horizontal)
+//        }
+//    )
+//}
