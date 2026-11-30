@@ -7,62 +7,120 @@
 
 import SwiftUI
 
-/// A multistep sheet that resizes to fit each step.
-///
-/// Change `step` directly, not inside `withAnimation`. The flow uses `animation` for
-/// both the step transition and the resize, so they stay in sync.
-///
-/// The flow sits in a `NavigationStack`, so each step can set its own title and
-/// toolbar. Step content blurs between steps, while the footer updates in place.
-///
-/// - Important: Don't set `presentationDetents(_:)` on the content.
-struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
-    let steps: [Step]
-    let currentStep: Step
-    let animation: Animation?
+// MARK: - FlowNavigator
 
-    @ContentBuilder
-    let content: (Step) -> StepContent
+/// Describes one step's position in the flow and lets the caller move through it
+/// without knowing the step order.
+struct FlowNavigator<Step: Hashable> {
+    let step: Step
+    let index: Int
+    let count: Int
+    let next: Step?
+    let previous: Step?
 
-    @ContentBuilder
-    let footer: (Step) -> FooterContent
+    fileprivate let move: (Step) -> Void
+    fileprivate let finish: () -> Void
 
-    @ToolbarContentBuilder
-    let toolbar: (Step) -> Toolbar
+    var isFirst: Bool { previous == nil }
+    var isLast: Bool { next == nil }
 
-    private var currentIndex: Int {
-        steps.firstIndex(of: currentStep) ?? 0
+    /// Moves to the next step, or calls the flow's `onFinish` on the last step.
+    func advance() {
+        if let next {
+            move(next)
+        } else {
+            finish()
+        }
     }
 
+    /// Moves to the previous step. Does nothing on the first step.
+    func back() {
+        if let previous {
+            move(previous)
+        }
+    }
+
+    /// Jumps directly to a step, e.g. "edit" links on a review step.
+    func go(to step: Step) {
+        move(step)
+    }
+}
+
+// MARK: - AdaptiveFlow
+
+struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
+    typealias Navigator = FlowNavigator<Step>
+
+    private let steps: [Step]
+    @Binding private var currentStep: Step
+    private let animation: Animation?
+    private let onFinish: () -> Void
+    private let content: (Navigator) -> StepContent
+    private let footer: (Navigator) -> FooterContent
+    private let toolbar: (Navigator) -> Toolbar
+
     init(
-        steps: [Step],
-        currentStep: Step,
+        steps: some Sequence<Step>,
+        currentStep: Binding<Step>,
         animation: Animation? = .snappy,
-        @ContentBuilder content: @escaping (Step) -> StepContent,
-        @ContentBuilder footer: @escaping (Step) -> FooterContent,
-        @ToolbarContentBuilder toolbar: @escaping(Step) -> Toolbar
+        onFinish: @escaping () -> Void = {},
+        @ViewBuilder content: @escaping (Navigator) -> StepContent,
+        @ViewBuilder footer: @escaping (Navigator) -> FooterContent,
+        @ToolbarContentBuilder toolbar: @escaping (Navigator) -> Toolbar
     ) {
+        let steps = Array(steps)
+        assert(!steps.isEmpty, "AdaptiveFlow requires at least one step")
+        assert(Set(steps).count == steps.count, "AdaptiveFlow steps must be unique")
+
         self.steps = steps
-        self.currentStep = currentStep
+        self._currentStep = currentStep
         self.animation = animation
+        self.onFinish = onFinish
         self.content = content
         self.footer = footer
         self.toolbar = toolbar
     }
 
     init(
-        steps: [Step],
-        currentStep: Step,
+        steps: some Sequence<Step>,
+        currentStep: Binding<Step>,
         animation: Animation? = .snappy,
-        @ContentBuilder content: @escaping (Step) -> StepContent,
-        @ToolbarContentBuilder toolbar: @escaping(Step) -> Toolbar
+        onFinish: @escaping () -> Void = {},
+        @ViewBuilder content: @escaping (Navigator) -> StepContent,
+        @ToolbarContentBuilder toolbar: @escaping (Navigator) -> Toolbar
     ) where FooterContent == EmptyView {
-        self.steps = steps
-        self.currentStep = currentStep
-        self.animation = animation
-        self.content = content
-        self.footer = { _ in EmptyView() }
-        self.toolbar = toolbar
+        self.init(
+            steps: steps,
+            currentStep: currentStep,
+            animation: animation,
+            onFinish: onFinish,
+            content: content,
+            footer: { _ in EmptyView() },
+            toolbar: toolbar
+        )
+    }
+
+    private var currentIndex: Int {
+        guard let index = steps.firstIndex(of: currentStep) else {
+            assertionFailure("currentStep \(currentStep) is not in steps")
+            return 0
+        }
+        return index
+    }
+
+    private func navigator(for step: Step) -> Navigator {
+        let index = steps.firstIndex(of: step) ?? 0
+        let binding = $currentStep
+
+        return Navigator(
+            step: step,
+            index: index,
+            count: steps.count,
+            next: index + 1 < steps.count ? steps[index + 1] : nil,
+            previous: index > 0 ? steps[index - 1] : nil,
+            move: { binding.wrappedValue = $0 },
+            finish: onFinish
+        )
     }
 
     var body: some View {
@@ -70,23 +128,25 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             AdaptiveSheet(animation: animation) {
                 StepSlideLayout(activeIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
-                        content(step)
+                        content(navigator(for: step))
                     }
                 }
             } footer: {
                 StepSlideLayout(activeIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
-                        footer(step)
+                        footer(navigator(for: step))
                     }
                 }
             }
             .animation(animation, value: currentStep)
             .toolbar {
-                toolbar(currentStep)
+                toolbar(navigator(for: currentStep))
             }
         }
     }
 }
+
+// MARK: - StepSlideLayout
 
 private struct StepSlideLayout: Layout {
     let activeIndex: Int
@@ -109,6 +169,8 @@ private struct StepSlideLayout: Layout {
     }
 }
 
+// MARK: - Preview
+
 enum TestStep: String, Hashable, CaseIterable {
     case one
     case two
@@ -116,12 +178,9 @@ enum TestStep: String, Hashable, CaseIterable {
 
     var color: Color {
         switch self {
-        case .one:
-                .blue
-        case .two:
-                .red
-        case .three:
-                .yellow
+        case .one: .blue
+        case .two: .red
+        case .three: .yellow
         }
     }
 
@@ -138,23 +197,17 @@ enum TestStep: String, Hashable, CaseIterable {
 
     var contentHeight: CGFloat {
         switch self {
-        case .one:
-            200
-        case .two:
-            600
-        case .three:
-            300
+        case .one: 200
+        case .two: 600
+        case .three: 300
         }
     }
 
     var footerHeight: CGFloat {
         switch self {
-        case .one:
-            75
-        case .two:
-            120
-        case .three:
-            48
+        case .one: 75
+        case .two: 120
+        case .three: 48
         }
     }
 }
@@ -163,48 +216,47 @@ enum TestStep: String, Hashable, CaseIterable {
     @Previewable @State var currentStep = TestStep.one
     @Previewable @State var isPresentingSheet = true
 
-
     Button("Set Up Notifications") {
         isPresentingSheet = true
     }
-    .sheet(isPresented: $isPresentingSheet) {
+    .sheet(isPresented: $isPresentingSheet, onDismiss: { currentStep = .one }) {
         AdaptiveFlow(
             steps: TestStep.allCases,
-            currentStep: currentStep,
-            content: { step in
-                ZStack {
-                    Text(step.textContent)
-                        .scenePadding(.horizontal)
-                }
-                .frame(height: step.contentHeight)
-                .navigationTitle(currentStep.rawValue)
-            }, footer: { step in
-                Button("Next") {
-                    switch step {
-                    case .one:
-                        currentStep = .two
-                    case .two:
-                        currentStep = .three
-                    case .three:
-                        isPresentingSheet = false
-                        currentStep = .one
-                    }
-                }
-                .padding(.top)
-                .frame(maxWidth: .infinity)
-                .buttonStyle(.borderedProminent)
+            currentStep: $currentStep,
+            onFinish: { isPresentingSheet = false }
+        ) { nav in
+            Text(nav.step.textContent)
                 .scenePadding(.horizontal)
-            },
-            toolbar: { step in
-                ToolbarItem(placement: .cancellationAction) {
-                    if currentStep != .one {
-                        Button("Back", systemImage: "chevron.backward") {
-
-                        }
+                .frame(height: nav.step.contentHeight)
+                .navigationTitle(currentStep.rawValue)
+        } footer: { nav in
+            Group {
+                if nav.isLast {
+                    VStack {
+                        Button("Press me!") {}
+                        Button("Done") { nav.advance() }
+                    }
+                } else {
+                    Button("Next") { nav.advance() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(.top)
+            .frame(maxWidth: .infinity)
+            .scenePadding(.horizontal)
+        } toolbar: { nav in
+            ToolbarItem(placement: .cancellationAction) {
+                if nav.isFirst {
+                    Button("Close", systemImage: "xmark") {
+                        isPresentingSheet = false
+                    }
+                } else {
+                    Button("Back", systemImage: "chevron.backward") {
+                        nav.back()
                     }
                 }
             }
-        )
+        }
         .background(Color.yellow)
     }
 }
