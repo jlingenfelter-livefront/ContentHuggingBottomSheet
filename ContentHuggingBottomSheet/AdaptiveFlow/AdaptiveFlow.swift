@@ -287,12 +287,16 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                 StepSlideLayout(currentIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
                         content(navigator(for: step))
+                            .accessibilityHidden(step == currentStep)
+                            .allowsHitTesting(step == currentStep)
                     }
                 }
             } footer: {
                 StepSlideLayout(currentIndex: currentIndex) {
                     ForEach(steps, id: \.self) { step in
                         footer(navigator(for: step))
+                            .accessibilityHidden(step == currentStep)
+                            .allowsHitTesting(step == currentStep)
                     }
                 }
             }
