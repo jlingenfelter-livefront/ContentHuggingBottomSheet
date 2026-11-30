@@ -281,6 +281,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             guard pendingAdvance?.id == id else { return }
 
             pendingAdvance = nil
+            guard step == currentStep else { return }
             navigator(for: step).advance()
         }
         pendingAdvance = PendingAdvance(id: id, step: step, task: task)
