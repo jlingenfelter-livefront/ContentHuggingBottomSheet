@@ -1,50 +1,44 @@
+//
+//  AdaptiveFlow.swift
+//  ContentHuggingBottomSheet
+//
+//  Created by Jo Lingenfelter on 11/9/26.
+//
+
 import SwiftUI
 
 // MARK: - FlowNavigator
 
-/// One step's position in an ``AdaptiveFlow``, plus actions for moving through the flow.
+/// A step's position in an ``AdaptiveFlow`` and actions for moving through it.
 ///
-/// `AdaptiveFlow` creates a navigator for each step and passes it to the `content`,
-/// `footer`, and `toolbar` closures. Use it instead of hard-coding step order at the
-/// call site, so reordering or filtering steps doesn't require changing navigation code:
-///
-/// ```swift
-/// Button(nav.isLast ? "Done" : "Next") {
-///     nav.advance()
-/// }
-/// ```
-///
-/// A navigator describes the step it was created for, which is not always the current
-/// step. The flow renders content and footers for every step at once, so each one
-/// receives its own step's navigator. The toolbar receives the current step's navigator.
+/// Each step's `content` and `footer` get that step's navigator, which isn't always the
+/// current step. The `toolbar` gets the current step's navigator.
 struct FlowNavigator<Step: Hashable> {
-    /// The step this navigator describes.
     let step: Step
 
-    /// The zero-based position of ``step`` in the flow.
+    /// Zero-based.
     let index: Int
 
-    /// The total number of steps in the flow.
     let count: Int
-
-    /// The step after ``step``, or `nil` if ``step`` is the last step.
     let next: Step?
-
-    /// The step before ``step``, or `nil` if ``step`` is the first step.
     let previous: Step?
+
+    /// Whether an ``advance(after:)`` from this step is still running.
+    let isAdvancing: Bool
 
     fileprivate let move: (Step) -> Void
     fileprivate let finish: () -> Void
+    fileprivate let beginAdvance: (@escaping @MainActor () async throws -> Void) -> Void
 
-    /// Whether ``step`` is the first step in the flow.
-    var isFirst: Bool { previous == nil }
+    var isFirst: Bool {
+        previous == nil
+    }
 
-    /// Whether ``step`` is the last step in the flow.
-    var isLast: Bool { next == nil }
+    var isLast: Bool {
+        next == nil
+    }
 
-    /// Moves to the step after ``step``.
-    ///
-    /// On the last step, calls the flow's `onFinish` closure instead.
+    /// Moves to the next step, or calls `onFinish` on the last step.
     func advance() {
         if let next {
             move(next)
@@ -53,23 +47,23 @@ struct FlowNavigator<Step: Hashable> {
         }
     }
 
-    /// Moves to the step before ``step``.
+    /// Runs `work` on the main actor, then calls ``advance()`` if it succeeds.
     ///
-    /// On the first step, does nothing. To leave the flow from the first step, handle
-    /// that at the call site, for example by checking ``isFirst`` and dismissing.
+    /// ``isAdvancing`` is `true` while `work` runs. The flow doesn't advance if `work`
+    /// throws, or if the step changes or the flow disappears first (which cancels it).
+    /// Ignored if an advance is already pending or this isn't the current step.
+    func advance(after work: @escaping @MainActor () async throws -> Void) {
+        beginAdvance(work)
+    }
+
+    /// Moves to the previous step. Does nothing on the first step.
     func back() {
         if let previous {
             move(previous)
         }
     }
 
-    /// Moves directly to `step`, skipping any steps in between.
-    ///
-    /// Use this for non-linear navigation, such as an "Edit" link on a review step
-    /// that returns to an earlier step. `step` should be one of the flow's steps;
-    /// passing any other value triggers an assertion in debug builds.
-    ///
-    /// - Parameter step: The step to make current.
+    /// Moves directly to `step`, which must be one of the flow's steps.
     func go(to step: Step) {
         move(step)
     }
@@ -77,11 +71,8 @@ struct FlowNavigator<Step: Hashable> {
 
 // MARK: - AdaptiveFlow
 
-/// A multi-step flow inside an ``AdaptiveSheet`` that slides between steps and resizes
-/// to fit the current step's content.
-///
-/// The flow owns step order and navigation. The caller owns the current step (through
-/// a binding) and decides what happens when the flow finishes:
+/// A multi-step flow in an ``AdaptiveSheet`` that slides between steps and resizes to
+/// fit the current one.
 ///
 /// ```swift
 /// AdaptiveFlow(
@@ -101,21 +92,10 @@ struct FlowNavigator<Step: Hashable> {
 /// }
 /// ```
 ///
-/// ## Step requirements
-///
-/// Steps must be unique, because the flow uses each step as its own identity in a
-/// `ForEach`. `currentStep` must be one of `steps`. Both are checked with assertions
-/// in debug builds. In release builds, an unknown `currentStep` shows the first step.
-///
-/// ## Rendering
-///
-/// Content and footers for all steps are rendered at the same time and laid out side
-/// by side, with only the current step's position in view. The flow sizes itself to
-/// the current step, so steps with different heights animate between sizes. Because
-/// every step is in the view hierarchy, a step's `onAppear` runs when the flow
-/// appears, not when the step becomes current.
+/// The flow creates its own `NavigationStack`, so present it directly rather than
+/// pushing it. All steps are rendered at once, so each step's `onAppear` runs when
+/// the flow appears.
 struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
-    /// The navigator type passed to the `content`, `footer`, and `toolbar` closures.
     typealias Navigator = FlowNavigator<Step>
 
     private let steps: [Step]
@@ -126,21 +106,22 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     private let footer: (Navigator) -> FooterContent
     private let toolbar: (Navigator) -> Toolbar
 
-    /// Creates a flow with content, a footer, and toolbar items for each step.
-    ///
+    /// An in-flight ``FlowNavigator/advance(after:)``. `id` tells a finishing task
+    /// whether it's still pending.
+    private struct PendingAdvance {
+        let id: UUID
+        let step: Step
+        let task: Task<Void, Never>
+    }
+
+    @State private var pendingAdvance: PendingAdvance?
+
     /// - Parameters:
-    ///   - steps: The steps in display order. Must contain at least one step, and
-    ///     each step must be unique. Any sequence works, for example `allCases` or
-    ///     a filtered array.
-    ///   - currentStep: A binding to the step that's currently shown. Navigator
-    ///     actions write to this binding.
-    ///   - animation: The animation used when the current step changes. Pass `nil`
-    ///     to switch steps without animating.
-    ///   - onFinish: Called when ``FlowNavigator/advance()`` is called on the last
-    ///     step. Typically dismisses the flow.
-    ///   - content: The main content for a step.
-    ///   - footer: The footer for a step, usually its primary actions.
-    ///   - toolbar: Toolbar items for the current step.
+    ///   - steps: The steps in order. Must be non-empty and unique.
+    ///   - currentStep: Must be one of `steps`.
+    ///   - animation: Animates step changes. Pass `nil` to disable.
+    ///   - onFinish: Called when advancing past the last step.
+    ///   - toolbar: Items for the current step only.
     init(
         steps: [Step],
         currentStep: Binding<Step>,
@@ -159,19 +140,6 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         self.toolbar = toolbar
     }
 
-    /// Creates a flow with content and toolbar items for each step, and no footer.
-    ///
-    /// - Parameters:
-    ///   - steps: The steps in display order. Must contain at least one step, and
-    ///     each step must be unique.
-    ///   - currentStep: A binding to the step that's currently shown. Navigator
-    ///     actions write to this binding.
-    ///   - animation: The animation used when the current step changes. Pass `nil`
-    ///     to switch steps without animating.
-    ///   - onFinish: Called when ``FlowNavigator/advance()`` is called on the last
-    ///     step.
-    ///   - content: The main content for a step.
-    ///   - toolbar: Toolbar items for the current step.
     init(
         steps: [Step],
         currentStep: Binding<Step>,
@@ -191,8 +159,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         )
     }
 
-    /// The index of `currentStep` in `steps`, falling back to the first step if
-    /// `currentStep` isn't found.
+    /// The index of `currentStep`, or `0` if it isn't in `steps`.
     private var currentIndex: Int {
         guard let index = steps.firstIndex(of: currentStep) else {
             assertionFailure("currentStep \(currentStep) is not in steps")
@@ -201,8 +168,6 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         return index
     }
 
-    /// Builds the navigator for `step`. Actions write through the binding, so they
-    /// work from any step's closures, not just the current step's.
     private func navigator(for step: Step) -> Navigator {
         let index = steps.firstIndex(of: step) ?? 0
         let binding = $currentStep
@@ -214,11 +179,47 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             count: steps.count,
             next: index + 1 < steps.count ? steps[index + 1] : nil,
             previous: index > 0 ? steps[index - 1] : nil,
+            isAdvancing: pendingAdvance?.step == step,
             move: { target in
+                assert(steps.contains(target), "Cannot move to \(target): not in steps")
                 binding.wrappedValue = target
             },
-            finish: onFinish
+            finish: onFinish,
+            beginAdvance: { work in
+                beginAdvance(from: step, work: work)
+            }
         )
+    }
+
+    /// Runs `work` and advances on success. See ``FlowNavigator/advance(after:)``.
+    private func beginAdvance(from step: Step, work: @escaping @MainActor () async throws -> Void) {
+        guard pendingAdvance == nil, step == currentStep else { return }
+
+        let id = UUID()
+        // Both run on the main actor, so `pendingAdvance` is set before the task starts
+        let task = Task { @MainActor in
+            do {
+                try await work()
+            } catch {
+                // Stay on this step; the caller handles the error
+                if pendingAdvance?.id == id {
+                    pendingAdvance = nil
+                }
+                return
+            }
+
+            // Cancelled while `work` ran
+            guard pendingAdvance?.id == id else { return }
+
+            pendingAdvance = nil
+            navigator(for: step).advance()
+        }
+        pendingAdvance = PendingAdvance(id: id, step: step, task: task)
+    }
+
+    private func cancelPendingAdvance() {
+        pendingAdvance?.task.cancel()
+        pendingAdvance = nil
     }
 
     var body: some View {
@@ -241,19 +242,21 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                 toolbar(navigator(for: currentStep))
             }
         }
+        // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
+        .onChange(of: currentStep) {
+            cancelPendingAdvance()
+        }
+        .onDisappear {
+            cancelPendingAdvance()
+        }
     }
 }
 
 // MARK: - StepSlideLayout
 
-/// Lays out subviews in a horizontal row, each the full proposed width, offset so the
-/// subview at `activeIndex` sits at the layout's origin.
-///
-/// The layout reports the active subview's height as its own, so the container resizes
-/// to the current step. Inactive subviews are placed outside the layout's bounds but
-/// are not clipped; clip in the parent if they shouldn't be visible.
+/// Lays out subviews side by side at full width with `activeIndex` in view, sized to
+/// the active subview's height. Doesn't clip inactive subviews.
 private struct StepSlideLayout: Layout {
-    /// The index of the subview to bring into view.
     let activeIndex: Int
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -280,7 +283,6 @@ private struct StepSlideLayout: Layout {
     Button("Set Up Notifications") {
         isPresentingSheet = true
     }
-    // Resetting in onDismiss covers every way the sheet closes, including swipe-to-dismiss.
     .sheet(isPresented: $isPresentingSheet) {
         PreviewNotificationFlow()
     }
