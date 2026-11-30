@@ -55,6 +55,14 @@ struct PreviewNotificationFlow: View {
                     }
                 }
             }
+
+            ToolbarItem(placement: .destructiveAction) {
+                if !nav.isFirst && !nav.isLast {
+                    Button("Close", systemImage: "xmark") {
+                        dismiss()
+                    }
+                }
+            }
         }
     }
 }
