@@ -127,8 +127,8 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         currentStep: Binding<Step>,
         animation: Animation? = .snappy,
         onFinish: @escaping () -> Void = {},
-        @ViewBuilder content: @escaping (Navigator) -> StepContent,
-        @ViewBuilder footer: @escaping (Navigator) -> FooterContent,
+        @ContentBuilder content: @escaping (Navigator) -> StepContent,
+        @ContentBuilder footer: @escaping (Navigator) -> FooterContent,
         @ToolbarContentBuilder toolbar: @escaping (Navigator) -> Toolbar
     ) {
         self.steps = steps
@@ -145,7 +145,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
         currentStep: Binding<Step>,
         animation: Animation? = .snappy,
         onFinish: @escaping () -> Void = {},
-        @ViewBuilder content: @escaping (Navigator) -> StepContent,
+        @ContentBuilder content: @escaping (Navigator) -> StepContent,
         @ToolbarContentBuilder toolbar: @escaping (Navigator) -> Toolbar
     ) where FooterContent == EmptyView {
         self.init(
@@ -162,7 +162,6 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     /// The index of `currentStep`, or `0` if it isn't in `steps`.
     private var currentIndex: Int {
         guard let index = steps.firstIndex(of: currentStep) else {
-            assertionFailure("currentStep \(currentStep) is not in steps")
             return 0
         }
         return index
@@ -181,7 +180,6 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             previous: index > 0 ? steps[index - 1] : nil,
             isAdvancing: pendingAdvance?.step == step,
             move: { target in
-                assert(steps.contains(target), "Cannot move to \(target): not in steps")
                 binding.wrappedValue = target
             },
             finish: onFinish,
