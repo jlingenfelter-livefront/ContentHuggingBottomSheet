@@ -26,9 +26,18 @@ struct FlowNavigator<Step: Hashable> {
     /// Whether an ``advance(after:)`` from this step is still running.
     let isAdvancing: Bool
 
+    fileprivate let readCurrentStep: () -> Step
     fileprivate let move: (Step) -> Void
     fileprivate let finish: () -> Void
     fileprivate let beginAdvance: (@escaping @MainActor () async throws -> Void) -> Void
+
+    /// Whether this is the flow's current step.
+    ///
+    /// Unlike the other values, this is read when accessed rather than when the navigator
+    /// was built, so a task that started earlier sees where the flow is now.
+    var isCurrent: Bool {
+        readCurrentStep() == step
+    }
 
     var isFirst: Bool {
         previous == nil
@@ -240,6 +249,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             next: index + 1 < steps.count ? steps[index + 1] : nil,
             previous: index > 0 ? steps[index - 1] : nil,
             isAdvancing: pendingAdvance?.step == step,
+            readCurrentStep: { binding.wrappedValue },
             move: { target in
                 binding.wrappedValue = target
             },
