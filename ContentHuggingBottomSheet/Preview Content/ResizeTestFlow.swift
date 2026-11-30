@@ -53,7 +53,7 @@ struct ResizeTestFlow: View {
                     .scenePadding(.horizontal)
                     .padding(.vertical, 24)
             case .loads:
-                LoadingStepContent(scenario: scenario, currentStep: $step)
+                LoadingStepContent(scenario: scenario, nav: nav)
             case .end:
                 Text("Last step")
                     .scenePadding(.horizontal)
@@ -82,9 +82,7 @@ struct ResizeTestFlow: View {
 /// Shows its own measured height and whether it finished loading on or off screen.
 struct LoadingStepContent: View {
     let scenario: ResizeScenario
-    /// A binding rather than a Bool, so the check after the delay reads the
-    /// current step at that moment instead of a value captured when the task started.
-    let currentStep: Binding<ResizeStep>
+    let nav: FlowNavigator<ResizeStep>
 
     private enum Phase: Equatable {
         case idle
@@ -95,7 +93,7 @@ struct LoadingStepContent: View {
     @State private var phase = Phase.idle
     @State private var height: CGFloat = 0
 
-    private var isCurrent: Bool { currentStep.wrappedValue == .loads }
+    private var isCurrent: Bool { nav.isCurrent }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
