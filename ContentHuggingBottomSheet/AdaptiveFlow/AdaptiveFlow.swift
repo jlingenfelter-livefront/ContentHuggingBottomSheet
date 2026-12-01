@@ -294,36 +294,38 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
 
     var body: some View {
         NavigationStack {
-            AdaptiveSheet(animation: animation) {
-                ZStack {
-                    ForEach(steps, id: \.self) { step in
-                        if step == currentStep {
+            GeometryReader { geometry in
+                AdaptiveSheet(animation: animation) {
+                    StepSlideLayout(currentIndex: currentIndex, insets: geometry.safeAreaInsets) {
+                        ForEach(steps, id: \.self) { step in
                             content(navigator(for: step))
+                                .accessibilityHidden(step != currentStep)
+                                .allowsHitTesting(step == currentStep)
                         }
                     }
-                }
-            } footer: {
-                ZStack {
-                    ForEach(steps, id: \.self) { step in
-                        if step == currentStep {
+                } footer: {
+                    StepSlideLayout(currentIndex: currentIndex, insets: geometry.safeAreaInsets) {
+                        ForEach(steps, id: \.self) { step in
                             footer(navigator(for: step))
+                                .accessibilityHidden(step != currentStep)
+                                .allowsHitTesting(step == currentStep)
                         }
                     }
                 }
-            }
-            .animation(animation, value: currentStep)
-            .toolbar {
-                if let toolbar {
-                    toolbar(navigator(for: currentStep))
+                .animation(animation, value: currentStep)
+                .toolbar {
+                    if let toolbar {
+                        toolbar(navigator(for: currentStep))
+                    }
                 }
             }
-        }
-        // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
-        .onChange(of: currentStep) {
-            cancelPendingAdvance()
-        }
-        .onDisappear {
-            cancelPendingAdvance()
+            // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
+            .onChange(of: currentStep) {
+                cancelPendingAdvance()
+            }
+            .onDisappear {
+                cancelPendingAdvance()
+            }
         }
     }
 }
@@ -334,6 +336,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
 /// the active subview's height. Doesn't clip inactive subviews.
 private struct StepSlideLayout: Layout {
     let currentIndex: Int
+    let insets: EdgeInsets
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.indices.contains(currentIndex) else { return .zero }
@@ -343,7 +346,7 @@ private struct StepSlideLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (index, subview) in subviews.enumerated() {
-            let x = bounds.minX + CGFloat(index - currentIndex) * bounds.width
+            let x = bounds.minX + CGFloat(index - currentIndex) * (bounds.width + insets.leading + insets.trailing)
             subview.place(
                 at: CGPoint(x: x, y: bounds.minY),
                 anchor: .topLeading,
