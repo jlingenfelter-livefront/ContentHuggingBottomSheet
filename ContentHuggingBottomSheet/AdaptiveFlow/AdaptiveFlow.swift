@@ -104,6 +104,10 @@ struct FlowNavigator<Step: Hashable> {
 /// The flow creates its own `NavigationStack`, so present it directly rather than
 /// pushing it. All steps are rendered at once, so each step's `onAppear` runs when
 /// the flow appears.
+///
+/// To disable interactive dismissal for specific steps, apply
+/// `interactiveDismissDisabled(_:)` to the outside of the flow using a condition
+/// on the current step, such as `.interactiveDismissDisabled(step == .choose)`.
 struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
     typealias Navigator = FlowNavigator<Step>
 

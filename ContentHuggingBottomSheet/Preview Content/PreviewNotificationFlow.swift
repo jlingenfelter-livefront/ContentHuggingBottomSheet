@@ -32,7 +32,7 @@ struct PreviewNotificationFlow: View {
                         PreviewDoneStep(selection: selection)
                     }
                 }
-                .transition(.blurReplace)
+                .scenePadding(.horizontal)
                 .navigationTitle(step.navigationTitle)
             },
             footer: { nav in
@@ -70,6 +70,7 @@ struct PreviewNotificationFlow: View {
                 }
             }
         )
+        .interactiveDismissDisabled(step == .choose)
     }
 }
 
