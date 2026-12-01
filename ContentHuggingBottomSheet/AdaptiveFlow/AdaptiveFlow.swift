@@ -303,17 +303,23 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                 AdaptiveSheet(animation: animation) {
                     StepSlideLayout(currentIndex: currentIndex, insets: geometry.safeAreaInsets) {
                         ForEach(steps, id: \.self) { step in
-                            content(navigator(for: step))
-                                .accessibilityHidden(step != currentStep)
-                                .allowsHitTesting(step == currentStep)
+                            ZStack {
+                                content(navigator(for: step))
+                                    .accessibilityHidden(step != currentStep)
+                                    .allowsHitTesting(step == currentStep)
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                     }
                 } footer: {
                     StepSlideLayout(currentIndex: currentIndex, insets: geometry.safeAreaInsets) {
                         ForEach(steps, id: \.self) { step in
-                            footer(navigator(for: step))
-                                .accessibilityHidden(step != currentStep)
-                                .allowsHitTesting(step == currentStep)
+                            ZStack {
+                                footer(navigator(for: step))
+                                    .accessibilityHidden(step != currentStep)
+                                    .allowsHitTesting(step == currentStep)
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                     }
                 }
