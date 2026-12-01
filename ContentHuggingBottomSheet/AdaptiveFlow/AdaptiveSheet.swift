@@ -83,6 +83,7 @@ struct AdaptiveSheet<SheetContent: View, FooterContent: View>: View {
     var body: some View {
         ScrollView {
             content()
+                .fixedSize(horizontal: false, vertical: true)
                 .measuringAnimatedValue(\.height, in: .local, assign: $contentHeight, animation: animation)
         }
         .scrollBounceBehavior(.basedOnSize)
