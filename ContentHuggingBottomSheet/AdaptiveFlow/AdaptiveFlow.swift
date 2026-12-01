@@ -319,6 +319,8 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                                     .accessibilityHidden(step != currentStep)
                                     .allowsHitTesting(step == currentStep)
                             }
+                            // Ensures steps that don't have footers are aligned
+                            // with their content
                             .frame(maxWidth: .infinity)
                         }
                     }
