@@ -99,6 +99,7 @@ struct FlowNavigator<Step: Hashable> {
 ///         }
 ///     }
 /// }
+/// .interactiveDismissDisabled(step == .intro)
 /// ```
 ///
 /// The flow creates its own `NavigationStack`, so present it directly rather than
@@ -107,7 +108,7 @@ struct FlowNavigator<Step: Hashable> {
 ///
 /// To disable interactive dismissal for specific steps, apply
 /// `interactiveDismissDisabled(_:)` to the outside of the flow using a condition
-/// on the current step, such as `.interactiveDismissDisabled(step == .choose)`.
+/// related to the current step, such as `.interactiveDismissDisabled(step == .choose)`.
 struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
     typealias Navigator = FlowNavigator<Step>
 
