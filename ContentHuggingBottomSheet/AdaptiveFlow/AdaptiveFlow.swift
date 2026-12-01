@@ -295,19 +295,19 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     var body: some View {
         NavigationStack {
             AdaptiveSheet(animation: animation) {
-                StepSlideLayout(currentIndex: currentIndex) {
+                ZStack {
                     ForEach(steps, id: \.self) { step in
-                        content(navigator(for: step))
-                            .accessibilityHidden(step != currentStep)
-                            .allowsHitTesting(step == currentStep)
+                        if step == currentStep {
+                            content(navigator(for: step))
+                        }
                     }
                 }
             } footer: {
-                StepSlideLayout(currentIndex: currentIndex) {
+                ZStack {
                     ForEach(steps, id: \.self) { step in
-                        footer(navigator(for: step))
-                            .accessibilityHidden(step != currentStep)
-                            .allowsHitTesting(step == currentStep)
+                        if step == currentStep {
+                            footer(navigator(for: step))
+                        }
                     }
                 }
             }

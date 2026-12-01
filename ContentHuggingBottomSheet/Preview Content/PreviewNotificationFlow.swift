@@ -32,6 +32,7 @@ struct PreviewNotificationFlow: View {
                         PreviewDoneStep(selection: selection)
                     }
                 }
+                .transition(.blurReplace)
                 .navigationTitle(step.navigationTitle)
             },
             footer: { nav in
