@@ -109,6 +109,10 @@ struct FlowNavigator<Step: Hashable> {
 /// To disable interactive dismissal for specific steps, apply
 /// `interactiveDismissDisabled(_:)` to the outside of the flow using a condition
 /// related to the current step, such as `.interactiveDismissDisabled(step == .choose)`.
+///
+/// A `ViewThatFits` in a step or footer may need `fixedSize(horizontal: false, vertical: true)`
+/// applied outside it so its height resolves. The flow sizes the sheet from the active step's
+/// measured height, so a height that resolves too small leaves content under the footer.
 struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Toolbar: ToolbarContent>: View {
     typealias Navigator = FlowNavigator<Step>
 

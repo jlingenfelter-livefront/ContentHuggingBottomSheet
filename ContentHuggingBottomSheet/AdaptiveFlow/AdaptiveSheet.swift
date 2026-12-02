@@ -25,7 +25,11 @@ import SwiftUI
 /// }
 /// .background(.blue)
 /// ```
-///
+/// - Note: A `ViewThatFits` in the content or footer may need
+///   `fixedSize(horizontal: false, vertical: true)` applied outside it. The sheet sizes
+///   itself from the measured height of its content, and without the modifier the height can
+///   resolve too small, which leaves content under the footer.
+///   
 /// - Important: Don't set `presentationDetents(_:)` on the content.  Detents are
 /// handled internally.
 struct AdaptiveSheet<SheetContent: View, FooterContent: View>: View {
