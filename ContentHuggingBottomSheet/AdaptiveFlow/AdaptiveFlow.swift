@@ -332,18 +332,17 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                         }
                     }
                 }
-                .animation(animation, value: currentStep)
+                .transaction(value: currentStep) { transaction in
+                    transaction.animation = animation
+                    // Focus once the new step has slid in, so VoiceOver can land on it
+                    transaction.addAnimationCompletion {
+                        focusedStep = currentStep
+                    }
+                }
                 .toolbar {
                     if let toolbar {
                         toolbar(navigator(for: currentStep))
                     }
-                }
-            }
-            .transaction(value: currentStep) { transaction in
-                transaction.animation = animation
-                // Focus once the new step has slid in, so VoiceOver can land on it
-                transaction.addAnimationCompletion {
-                    focusedStep = currentStep
                 }
             }
             .onChange(of: currentStep) {
