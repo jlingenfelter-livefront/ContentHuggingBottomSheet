@@ -123,7 +123,6 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     private let content: (Navigator) -> StepContent
     private let footer: (Navigator) -> FooterContent
     private let toolbar: ((Navigator) -> Toolbar)?
-    @AccessibilityFocusState private var focusedStep: Step?
 
     /// An in-flight ``FlowNavigator/advance(after:)``. `id` tells a finishing task
     /// whether it's still pending.
@@ -134,6 +133,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     }
 
     @State private var pendingAdvance: PendingAdvance?
+    @AccessibilityFocusState private var focusedStep: Step?
 
     // MARK: Initializers
 
@@ -310,11 +310,12 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                         ForEach(steps, id: \.self) { step in
                             ZStack {
                                 content(navigator(for: step))
-                                    .accessibilityHidden(step != currentStep)
-                                    .allowsHitTesting(step == currentStep)
-                                    .accessibilityFocused($focusedStep, equals: step)
                             }
                             .frame(maxWidth: .infinity)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityHidden(step != currentStep)
+                            .allowsHitTesting(step == currentStep)
+                            .accessibilityFocused($focusedStep, equals: step)
                         }
                     }
                 } footer: {
@@ -322,12 +323,12 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                         ForEach(steps, id: \.self) { step in
                             ZStack {
                                 footer(navigator(for: step))
-                                    .accessibilityHidden(step != currentStep)
-                                    .allowsHitTesting(step == currentStep)
                             }
                             // Ensures steps that don't have footers are aligned
                             // with their content
                             .frame(maxWidth: .infinity)
+                            .accessibilityHidden(step != currentStep)
+                            .allowsHitTesting(step == currentStep)
                         }
                     }
                 }
@@ -338,10 +339,16 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                     }
                 }
             }
-            // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
+            .transaction(value: currentStep) { transaction in
+                transaction.animation = animation
+                // Focus once the new step has slid in, so VoiceOver can land on it
+                transaction.addAnimationCompletion {
+                    focusedStep = currentStep
+                }
+            }
             .onChange(of: currentStep) {
+                // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
                 cancelPendingAdvance()
-                focusedStep = currentStep
             }
             .onDisappear {
                 cancelPendingAdvance()
