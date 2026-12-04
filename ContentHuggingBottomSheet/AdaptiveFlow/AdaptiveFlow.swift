@@ -123,6 +123,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
     private let content: (Navigator) -> StepContent
     private let footer: (Navigator) -> FooterContent
     private let toolbar: ((Navigator) -> Toolbar)?
+    @AccessibilityFocusState private var focusedStep: Step?
 
     /// An in-flight ``FlowNavigator/advance(after:)``. `id` tells a finishing task
     /// whether it's still pending.
@@ -311,6 +312,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
                                 content(navigator(for: step))
                                     .accessibilityHidden(step != currentStep)
                                     .allowsHitTesting(step == currentStep)
+                                    .accessibilityFocused($focusedStep, equals: step)
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -339,6 +341,7 @@ struct AdaptiveFlow<Step: Hashable, StepContent: View, FooterContent: View, Tool
             // A successful advance clears `pendingAdvance` first, so this only cancels interrupted ones
             .onChange(of: currentStep) {
                 cancelPendingAdvance()
+                focusedStep = currentStep
             }
             .onDisappear {
                 cancelPendingAdvance()
