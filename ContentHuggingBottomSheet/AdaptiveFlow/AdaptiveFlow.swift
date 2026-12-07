@@ -106,6 +106,11 @@ struct FlowNavigator<Step: Hashable> {
 /// pushing it. All steps are rendered at once, so each step's `onAppear` runs when
 /// the flow appears.
 ///
+/// When the step changes, VoiceOver focus moves to the new step's content once the
+/// transition finishes, because the element that had focus is now hidden. A step that
+/// moves accessibility focus itself when it becomes current would compete with this and is
+/// overridden when the transition finishes.
+///
 /// To disable interactive dismissal for specific steps, apply
 /// `interactiveDismissDisabled(_:)` to the outside of the flow using a condition
 /// related to the current step, such as `.interactiveDismissDisabled(step == .choose)`.
